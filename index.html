@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Virtual Fob In/Out</title>
+    <style>
+        :root {
+            color-scheme: light dark;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            min-height: 100vh;
+            background: radial-gradient(circle at top, #eef2ff, #cbd5f5);
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .scene {
+            position: relative;
+            display: grid;
+            place-items: center;
+            width: 100%;
+            min-height: 100vh;
+            transition: filter 0.4s ease, background 0.4s ease;
+            filter: brightness(1);
+        }
+
+        .scene.dimmed {
+            filter: brightness(0.7);
+        }
+
+        .lights-bar {
+            position: absolute;
+            top: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 1.25rem;
+            padding: 0 1.5rem;
+            pointer-events: none;
+        }
+
+        .light {
+            width: 90px;
+            height: 34px;
+            border-radius: 18px;
+            background: linear-gradient(180deg, #94a3b8 0%, #64748b 100%);
+            box-shadow: inset 0 -6px 12px rgba(71, 85, 105, 0.6), 0 18px 25px rgba(15, 23, 42, 0.25);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .light::after {
+            content: "";
+            position: absolute;
+            inset: 4px 12px;
+            border-radius: 14px;
+            background: radial-gradient(circle at 50% 35%, rgba(226, 232, 240, 0.25), rgba(148, 163, 184, 0.15));
+            opacity: 0.25;
+            transition: opacity 0.3s ease;
+        }
+
+        .lights-bar.on .light {
+            background: linear-gradient(180deg, #f8fafc 0%, #cbd5f5 100%);
+            box-shadow: inset 0 -6px 12px rgba(148, 163, 184, 0.5), 0 18px 25px rgba(15, 23, 42, 0.2);
+        }
+
+        .lights-bar.on .light::after {
+            background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.9), rgba(224, 231, 255, 0.25));
+            opacity: 1;
+        }
+
+        .lights-bar.on .light.flicker::after {
+            animation: flicker 2.4s infinite;
+        }
+
+        @keyframes flicker {
+            0%, 19%, 21%, 23%, 25%, 54%, 56%, 100% {
+                opacity: 1;
+            }
+            20%, 24%, 55% {
+                opacity: 0.35;
+            }
+            22% {
+                opacity: 0.6;
+            }
+            40% {
+                opacity: 0.75;
+            }
+            70% {
+                opacity: 0.5;
+            }
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.85);
+            border-radius: 20px;
+            padding: 2.5rem;
+            box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+            width: min(90vw, 420px);
+            text-align: center;
+        }
+
+        h1 {
+            margin-top: 0;
+            margin-bottom: 1rem;
+            font-size: 1.75rem;
+            color: #1e293b;
+        }
+
+        #status {
+            font-size: 1.25rem;
+            font-weight: bold;
+            margin-bottom: 1.5rem;
+            color: #0f172a;
+        }
+
+        #timer {
+            font-size: 1.1rem;
+            letter-spacing: 0.05em;
+            color: #047857;
+            margin-bottom: 0.75rem;
+            opacity: 0;
+            transform: translateY(-8px);
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+
+        #timer.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        #remaining {
+            font-size: 0.95rem;
+            color: #1d4ed8;
+            margin-bottom: 1.5rem;
+            opacity: 0;
+            transform: translateY(-6px);
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+
+        #remaining.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .instructions {
+            margin-bottom: 2rem;
+            color: #475569;
+            font-size: 0.95rem;
+        }
+
+        .fob-area {
+            position: relative;
+            display: grid;
+            justify-items: center;
+            align-content: start;
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+            min-height: 220px;
+        }
+
+        #fob-token {
+            position: fixed;
+            width: 220px;
+            height: 60px;
+            border-radius: 14px;
+            background: #0b0b0b;
+            color: #f8fafc;
+            display: grid;
+            place-items: center;
+            font-size: 1rem;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            box-shadow: 0 20px 40px rgba(15, 23, 42, 0.4);
+            cursor: grab;
+            user-select: none;
+            outline: none;
+            z-index: 10;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        #fob-token.dragging {
+            cursor: grabbing;
+            transform: scale(0.98);
+            box-shadow: 0 14px 24px rgba(15, 23, 42, 0.55);
+        }
+
+        #fob-target {
+            height: 140px;
+            width: 140px;
+            border-radius: 50%;
+            background: linear-gradient(145deg, #2563eb, #1d4ed8);
+            display: grid;
+            place-items: center;
+            color: #f8fafc;
+            font-size: 1.1rem;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            box-shadow: 0 12px 25px rgba(37, 99, 235, 0.4);
+            transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+            outline: none;
+        }
+
+        #fob-target.ready {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 35px rgba(37, 99, 235, 0.55);
+            background: linear-gradient(145deg, #1d4ed8, #1e40af);
+        }
+
+        #fob-target.glow {
+            box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.4), 0 0 20px rgba(34, 197, 94, 0.65), 0 20px 35px rgba(37, 99, 235, 0.45);
+        }
+
+        #fob-target::after {
+            content: attr(data-label);
+        }
+
+        .log {
+            text-align: left;
+            margin-top: 2rem;
+            background: rgba(148, 163, 184, 0.15);
+            border-radius: 12px;
+            padding: 1rem;
+            max-height: 180px;
+            overflow-y: auto;
+        }
+
+
+        .log h2 {
+            margin: 0 0 0.75rem;
+            font-size: 1rem;
+            color: #334155;
+        }
+
+        .log ul {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            display: grid;
+            gap: 0.5rem;
+            font-size: 0.95rem;
+        }
+
+        .log li {
+            padding: 0.45rem 0.6rem;
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 8px;
+            display: flex;
+            align-items: baseline;
+            gap: 0.6rem;
+            flex-wrap: wrap;
+            color: #1f2937;
+        }
+
+        .log li.running-session .session-time.running-now {
+            font-style: italic;
+            color: #1d4ed8;
+        }
+
+        .log li.running-session .session-duration {
+            color: #2563eb;
+        }
+
+        .log li .session-time {
+            font-weight: 600;
+            font-size: 0.95rem;
+        }
+
+        .log li .session-arrow {
+            font-size: 0.9rem;
+            color: #64748b;
+        }
+
+        .log li .session-duration {
+            font-size: 0.85rem;
+            color: #047857;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            body {
+                background: radial-gradient(circle at top, #0f172a, #020617);
+            }
+
+            .scene.dimmed {
+                filter: brightness(0.55);
+            }
+
+            .card {
+                background: rgba(15, 23, 42, 0.78);
+                box-shadow: 0 20px 45px rgba(2, 6, 23, 0.6);
+            }
+
+            h1, #status {
+                color: #e2e8f0;
+            }
+
+            .instructions {
+                color: #cbd5f5;
+            }
+
+            #timer {
+                color: #4ade80;
+            }
+
+            #remaining {
+                color: #93c5fd;
+            }
+
+            .light {
+                background: linear-gradient(180deg, #0f172a 0%, #020617 100%);
+                box-shadow: inset 0 -6px 12px rgba(2, 6, 23, 0.6), 0 18px 25px rgba(2, 6, 23, 0.55);
+            }
+
+            .light::after {
+                background: radial-gradient(circle at 50% 35%, rgba(30, 41, 59, 0.35), rgba(15, 23, 42, 0.25));
+                opacity: 0.18;
+            }
+
+            .lights-bar.on .light {
+                background: linear-gradient(180deg, #1f2937 0%, #0f172a 100%);
+                box-shadow: inset 0 -6px 12px rgba(15, 23, 42, 0.6), 0 18px 25px rgba(2, 6, 23, 0.55);
+            }
+
+            .lights-bar.on .light::after {
+                background: radial-gradient(circle at 50% 35%, rgba(148, 163, 184, 0.85), rgba(30, 41, 59, 0.35));
+                opacity: 1;
+            }
+
+            .log {
+                background: rgba(226, 232, 240, 0.1);
+            }
+
+            .log h2 {
+                color: #cbd5f5;
+            }
+
+            .log li {
+                background: rgba(30, 41, 59, 0.9);
+                color: #e2e8f0;
+            }
+
+            .log li .session-arrow {
+                color: #94a3b8;
+            }
+
+            .log li .session-duration {
+                color: #4ade80;
+            }
+
+            .log li.running-session .session-time.running-now {
+                color: #60a5fa;
+            }
+
+            .log li.running-session .session-duration {
+                color: #93c5fd;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="scene dimmed">
+        <div class="lights-bar" aria-hidden="true">
+            <div class="light"></div>
+            <div class="light flicker"></div>
+            <div class="light"></div>
+            <div class="light"></div>
+        </div>
+        <div class="card">
+            <h1>Virtual Fob</h1>
+            <div id="status">Off the clock</div>
+            <div id="timer" aria-live="polite">Time on clock: 00:00:00</div>
+            <div id="remaining" aria-live="polite">Time remaining: 08:00:00</div>
+            <p class="instructions">Drag the black fob anywhere and hover it over or drop it on the button to fob in or out.</p>
+            <div class="fob-area">
+                <div id="fob-token" role="button" tabindex="0" aria-label="Virtual fob" draggable="true">Fob</div>
+                <div id="fob-target" role="button" tabindex="0" aria-pressed="false" aria-live="polite" aria-label="Start Work" data-label="Start Work"></div>
+            </div>
+            <div class="log">
+                <h2>Activity Log</h2>
+                <ul id="log"></ul>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const statusText = document.getElementById("status");
+        const fobToken = document.getElementById("fob-token");
+        const fobTarget = document.getElementById("fob-target");
+        const logList = document.getElementById("log");
+        const timerDisplay = document.getElementById("timer");
+        const remainingDisplay = document.getElementById("remaining");
+        const lightsBar = document.querySelector(".lights-bar");
+        const scene = document.querySelector(".scene");
+        let onTheClock = false;
+        let draggingToken = false;
+        let dragOffset = { x: 0, y: 0 };
+        let hoverTimerId = null;
+        let hasTriggeredHover = false;
+        let toggleHighlightTimeout = null;
+        let clockStartTime = null;
+        let timerIntervalId = null;
+        let currentSessionStart = null;
+        let currentSessionEntry = null;
+
+        // Toggle the clock status and update the timer/log accordingly.
+        function toggleClock() {
+            onTheClock = !onTheClock;
+            const currentStateText = onTheClock ? "On the clock" : "Off the clock";
+            const now = new Date();
+
+            statusText.textContent = currentStateText;
+            fobTarget.setAttribute("aria-pressed", onTheClock ? "true" : "false");
+
+            if (onTheClock) {
+                clockStartTime = now;
+                currentSessionStart = now;
+                renderTimer(0);
+                renderRemaining(8 * 3600);
+                createRunningSessionLog(now);
+                timerDisplay.classList.add("visible");
+                remainingDisplay.classList.add("visible");
+                if (lightsBar) {
+                    lightsBar.classList.add("on");
+                }
+                if (scene) {
+                    scene.classList.remove("dimmed");
+                }
+                fobTarget.dataset.label = "Stop Work";
+                fobTarget.setAttribute("aria-label", "Stop Work");
+                if (timerIntervalId !== null) {
+                    clearInterval(timerIntervalId);
+                }
+                timerIntervalId = window.setInterval(updateTimerDisplay, 1000);
+            } else {
+                if (timerIntervalId !== null) {
+                    clearInterval(timerIntervalId);
+                    timerIntervalId = null;
+                }
+                timerDisplay.classList.remove("visible");
+                remainingDisplay.classList.remove("visible");
+                renderTimer(0);
+                renderRemaining(8 * 3600);
+                if (lightsBar) {
+                    lightsBar.classList.remove("on");
+                }
+                if (scene) {
+                    scene.classList.add("dimmed");
+                }
+                if (currentSessionStart) {
+                    finalizeRunningSessionLog(currentSessionStart, now);
+                }
+                clockStartTime = null;
+                currentSessionStart = null;
+                fobTarget.dataset.label = "Start Work";
+                fobTarget.setAttribute("aria-label", "Start Work");
+            }
+
+            fobTarget.classList.add("glow");
+            window.clearTimeout(toggleHighlightTimeout);
+            toggleHighlightTimeout = window.setTimeout(() => {
+                fobTarget.classList.remove("glow");
+            }, 1000);
+        }
+
+        function formatHms(totalSeconds) {
+            const hours = String(Math.floor(totalSeconds / 3600)).padStart(2, "0");
+            const minutes = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, "0");
+            const seconds = String(totalSeconds % 60).padStart(2, "0");
+            return `${hours}:${minutes}:${seconds}`;
+        }
+
+        function renderTimer(totalSeconds) {
+            timerDisplay.textContent = `Time on clock: ${formatHms(totalSeconds)}`;
+        }
+
+        function renderRemaining(totalSeconds) {
+            const label = totalSeconds <= 0 ? "00:00:00" : formatHms(totalSeconds);
+            remainingDisplay.textContent = `Time remaining: ${label}`;
+        }
+
+        function createRunningSessionLog(startDate) {
+            const startIso = startDate.toISOString();
+            const startPretty = startDate.toLocaleString();
+
+            const listItem = document.createElement("li");
+            listItem.classList.add("running-session");
+
+            const startTimeElem = document.createElement("time");
+            startTimeElem.className = "session-time";
+            startTimeElem.setAttribute("datetime", startIso);
+            startTimeElem.textContent = startPretty;
+
+            const arrowSpan = document.createElement("span");
+            arrowSpan.className = "session-arrow";
+            arrowSpan.textContent = "→";
+
+            const endPlaceholder = document.createElement("span");
+            endPlaceholder.className = "session-time running-now";
+            endPlaceholder.textContent = "Now";
+
+            const durationSpan = document.createElement("span");
+            durationSpan.className = "session-duration";
+            durationSpan.textContent = `(${formatHms(0)})`;
+
+            listItem.append(startTimeElem, arrowSpan, endPlaceholder, durationSpan);
+            logList.prepend(listItem);
+
+            currentSessionEntry = {
+                listItem,
+                endElem: endPlaceholder,
+                durationElem: durationSpan
+            };
+        }
+
+        function finalizeRunningSessionLog(startDate, endDate) {
+            if (!currentSessionEntry) {
+                return;
+            }
+
+            const durationSeconds = Math.max(0, Math.floor((endDate.getTime() - startDate.getTime()) / 1000));
+            const durationLabel = formatHms(durationSeconds);
+
+            const endTimeElem = document.createElement("time");
+            endTimeElem.className = "session-time";
+            endTimeElem.setAttribute("datetime", endDate.toISOString());
+            endTimeElem.textContent = endDate.toLocaleString();
+
+            currentSessionEntry.listItem.replaceChild(endTimeElem, currentSessionEntry.endElem);
+            currentSessionEntry.durationElem.textContent = `(${durationLabel})`;
+            currentSessionEntry.listItem.classList.remove("running-session");
+            currentSessionEntry = null;
+        }
+
+        function updateRunningSessionDuration(totalSeconds) {
+            if (!currentSessionEntry) {
+                return;
+            }
+            currentSessionEntry.durationElem.textContent = `(${formatHms(totalSeconds)})`;
+        }
+
+        function positionToken(x, y) {
+            const tokenWidth = fobToken.offsetWidth;
+            const tokenHeight = fobToken.offsetHeight;
+            const maxX = window.innerWidth - tokenWidth;
+            const maxY = window.innerHeight - tokenHeight;
+            const clampedX = Math.min(Math.max(0, x), Math.max(0, maxX));
+            const clampedY = Math.min(Math.max(0, y), Math.max(0, maxY));
+
+            fobToken.style.left = `${clampedX}px`;
+            fobToken.style.top = `${clampedY}px`;
+        }
+
+        function placeTokenNearTarget() {
+            const targetRect = fobTarget.getBoundingClientRect();
+            const tokenWidth = fobToken.offsetWidth;
+            const tokenHeight = fobToken.offsetHeight;
+            const initialX = targetRect.left + (targetRect.width / 2) - (tokenWidth / 2);
+            const initialY = Math.max(0, targetRect.top - tokenHeight - 24);
+            positionToken(initialX, initialY);
+        }
+
+        function startHoverTimer() {
+            if (hoverTimerId !== null || hasTriggeredHover) {
+                return;
+            }
+            hoverTimerId = window.setTimeout(() => {
+                if (!draggingToken || hasTriggeredHover) {
+                    return;
+                }
+                hasTriggeredHover = true;
+                toggleClock();
+                hoverTimerId = null;
+            }, 1000);
+        }
+
+        function clearHoverTimer(removeHighlight) {
+            if (hoverTimerId !== null) {
+                clearTimeout(hoverTimerId);
+                hoverTimerId = null;
+            }
+            if (removeHighlight) {
+                fobTarget.classList.remove("ready");
+            }
+        }
+
+        function updateTimerDisplay() {
+            if (!clockStartTime) {
+                return;
+            }
+            const elapsedMs = Date.now() - clockStartTime.getTime();
+            const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
+            renderTimer(totalSeconds);
+            updateRunningSessionDuration(totalSeconds);
+            renderRemaining(Math.max(0, (8 * 3600) - totalSeconds));
+        }
+
+        fobToken.addEventListener("dragstart", (event) => {
+            const rect = fobToken.getBoundingClientRect();
+            dragOffset = {
+                x: event.clientX - rect.left,
+                y: event.clientY - rect.top
+            };
+            event.dataTransfer.setData("text/plain", "fob-token");
+            event.dataTransfer.effectAllowed = "move";
+            draggingToken = true;
+            fobToken.classList.add("dragging");
+            hasTriggeredHover = false;
+        });
+
+        fobToken.addEventListener("dragend", () => {
+            draggingToken = false;
+            fobToken.classList.remove("dragging");
+            clearHoverTimer(true);
+            hasTriggeredHover = false;
+        });
+
+        document.addEventListener("dragover", (event) => {
+            if (!draggingToken) {
+                return;
+            }
+            event.preventDefault();
+            if (event.dataTransfer) {
+                event.dataTransfer.dropEffect = "move";
+            }
+            const isOverTarget = event.composedPath().includes(fobTarget);
+            fobTarget.classList.toggle("ready", isOverTarget);
+            if (isOverTarget) {
+                startHoverTimer();
+            } else {
+                clearHoverTimer(false);
+                hasTriggeredHover = false;
+            }
+        });
+
+        fobTarget.addEventListener("dragenter", () => {
+            if (!draggingToken) {
+                return;
+            }
+            hasTriggeredHover = false;
+            startHoverTimer();
+        });
+
+        fobTarget.addEventListener("dragleave", () => {
+            clearHoverTimer(true);
+            hasTriggeredHover = false;
+        });
+
+        document.addEventListener("drop", (event) => {
+            if (!draggingToken) {
+                return;
+            }
+            event.preventDefault();
+            const tokenId = event.dataTransfer.getData("text/plain");
+            if (tokenId === "fob-token") {
+                positionToken(event.clientX - dragOffset.x, event.clientY - dragOffset.y);
+                const path = event.composedPath();
+                if (path.includes(fobTarget) && !hasTriggeredHover) {
+                    toggleClock();
+                }
+            }
+
+            draggingToken = false;
+            fobToken.classList.remove("dragging");
+            clearHoverTimer(true);
+            hasTriggeredHover = false;
+        });
+
+        fobToken.addEventListener("keydown", (event) => {
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                toggleClock();
+            }
+        });
+
+        fobTarget.addEventListener("keydown", (event) => {
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                toggleClock();
+            }
+        });
+
+        renderTimer(0);
+        renderRemaining(8 * 3600);
+        window.addEventListener("load", placeTokenNearTarget);
+    </script>
+</body>
+</html>
